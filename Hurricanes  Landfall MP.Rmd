@@ -1,0 +1,287 @@
+---
+title: "Hurricanes"
+subtitle: "U.S. Hurricane Landfall Analysis (1851–2023)"
+author: "Melissa Tena"
+date: "2025-11-02"
+output: ioslides_presentation
+---
+```{r setup, include=FALSE}
+knitr::opts_knit$set(root.dir = "C:/Users/melis/OneDrive/Documents/Hurricane Midterm")
+knitr::opts_chunk$set(
+  echo = FALSE,        # Hides code by default
+  message = FALSE,     # Hides messages
+  warning = FALSE,  # Hides warnings
+ fig.width = 9,
+ fig.height = 4.5
+)
+
+
+# Load required libraries
+library(ggplot2)
+library(plotly)
+library(dplyr)  
+library(knitr)
+
+# Import data
+
+hurricanes <- read.csv("C:/Users/melis/OneDrive/Documents/Hurricane Midterm/hurricane_data_1851-2023_noaa.csv")
+```
+
+```{r data-prep, include=FALSE}
+# Extract year from Date column
+hurricanes$Year <- as.numeric(substr(hurricanes$Date, 1, 4))
+
+# Filter for 2015-2023
+recent_hurricanes <- hurricanes[hurricanes$Year >= 2010 & !is.na(hurricanes$Year), ]
+
+# Check how many rows
+nrow(recent_hurricanes)
+```
+
+
+## Data Set Overview:
+
+This project was inspired by Hurricane Melissa, which struck Jamaica in October 2025, and by the 20th anniversary of Hurricane Katrina. It uses the U.S. Hurricanes Landfall Dataset (1851–2023), sourced from Kaggle and compiled by NOAA’s Atlantic Oceanographic and Meteorological Laboratory (AOML). The dataset records every hurricane that has made landfall in the United States, detailing each storm’s name, date, category, wind speed, pressure, and exact landfall location. The goal of this analysis is to explore historical patterns in hurricane frequency and strength and the geographic distribution of landfalls across the U.S., helping reveal how storm behavior has evolved over time.
+
+## Strongest Hurricanes by Central Pressure (2010-2023):
+
+This chart ranks the top 10 strongest hurricanes by lowest central pressure at U.S. landfall from 2010-2023, with Hurricane Michael (2018) being the most intense.
+
+```{r lollipop-strongest, echo=FALSE, fig.width=8, fig.height=3.8}
+
+
+# Lollipop chart 
+#  top 10 strongest hurricanes (lowest pressure)
+top_hurricanes <- recent_hurricanes %>%
+  arrange(Central.Pressure..mb.) %>%        
+  head(10) %>%                                
+  mutate(
+    Label = paste0(Storm.Names, " (", Year, ")")
+  )
+
+# lollipop chart
+ggplot(top_hurricanes, aes(x = reorder(Label, -Central.Pressure..mb.), 
+                            y = Central.Pressure..mb., 
+                            color = factor(SS..HWS))) +
+  # geom_segment 
+  geom_segment(aes(x = Label, xend = Label, 
+                   y = 1015, yend = Central.Pressure..mb.),  # 1015 = normal pressure baseline
+               color = "gray", size = 1) +
+  # geom_point 
+  geom_point(size = 6) +
+  # Flip coordinates so names are readable
+  coord_flip() +
+  # Add labels
+  labs(
+    title = "Top 10 Strongest Hurricanes at U.S. Landfall (2010-2023)",
+    subtitle = "Ranked by lowest central pressure",
+    x = "Hurricane (Year)",
+    y = "Central Pressure (mb)",
+    color = "Hurricane Category"
+  ) +
+  
+  scale_color_manual(values = c(
+    "1" = "#FFFF99",
+    "2" = "#FFD700",
+    "3" = "#FFA500",
+    "4" = "#FF4500",
+    "5" = "#FF0000"
+  )) +
+  # Reverse y-axis so lowest pressure (strongest) is at top
+  scale_y_reverse() +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, size = 14, face = "bold"),
+    plot.subtitle = element_text(hjust = 0.5, size = 11),
+    axis.title = element_text(size = 12),
+    legend.position = "right"
+  )
+
+```
+ 
+## R Code Example: Creating a Lollipop Chart.
+
+ **Lollipop elements**
+ 
+ A lollipop chart was used to identify and visualize the strongest U.S. landfall hurricanes from 2010-2023, ranked by lowest central pressure.
+
+
+```text
+**Create the "stick" part of the lollipop**
+geom_segment(aes(xend = Label, y = 1015, 
+                 yend = Central.Pressure..mb.),        
+             color = "gray", size = 1) +
+**Create the "pop" (circle) at the end**
+geom_point(size = 6)
+```
+    
+    
+    
+## Hurricane Strength: Wind Speed vs Central Pressure:
+
+This plot demonstrates the inverse relationship between central pressure and wind speed, where lower pressure corresponds to wind speed increases.
+
+```{r plotly-wind-pressure, fig.width=8, fig.height=3.5}
+
+plot_ly(
+  data = recent_hurricanes,
+  x = ~Central.Pressure..mb.,         
+  y = ~Max.Winds..kt.,                  
+  color = ~factor(SS..HWS),           
+  colors = c("#FFFF99", "#FFD700", "#FFA500", "#FF4500", "#FF0000"),
+  text = ~paste("Storm:", Storm.Names,  # Hover text shows storm info
+                "<br>Pressure:", Central.Pressure..mb., "mb",
+                "<br>Winds:", Max.Winds..kt., "kt",
+                "<br>Category:", SS..HWS),
+  hoverinfo = "text",                   
+  type = "scatter",                    
+  mode = "markers",                     
+  marker = list(size = 10, opacity = 0.8)  
+) %>%
+  # tile and labels
+  layout(
+    title = "Hurricane Wind Speed vs Central Pressure (2010-2023)",
+    xaxis = list(title = "Central Pressure (mb)"),
+    yaxis = list(title = "Maximum Wind Speed"),
+    legend = list(title = list(text = "Hurricane Category")),
+    hovermode = "closest"               
+  )
+```
+## States Most Affected by Hurricanes (2010-2023):
+
+This visualization shows which U.S. states experienced the most hurricane landfalls and the maximum hurricane category that impacted each state.Florida was hit most frequently (likely around 8-10 times), and experience highest category hurricanes.
+
+```{r barplot-states, echo=FALSE, fig.width=8, fig.height=3.5}
+
+# strsplit() splits text by comma
+states_split <- strsplit(recent_hurricanes$States.Affected.Names, ", ")
+# STEP 2: Create a dataframe with one row per state per hurricane
+state_data <- data.frame(
+  State = unlist(states_split),
+  Category = rep(recent_hurricanes$SS.HWS.max, sapply(states_split, length))
+)
+state_summary <- state_data %>%
+  group_by(State) %>%
+  summarise(
+    Count = n(),                    
+    Max_Category = max(Category)    
+  ) %>%
+  arrange(desc(Count))  
+ggplot(state_summary, aes(x = reorder(State, Count), y = Count, fill = factor(Max_Category))) +
+  geom_bar(stat = "identity") +     # stat="identity" means use actual values
+  coord_flip() +                     # Flips to horizontal bars (easier to read state names)
+  labs(
+    title = "States Most Affected by Hurricanes (2010-2023)",
+    x = "State",
+    y = "Number of Hurricane Landfalls",
+    fill = "Hurricane Category"
+  ) +
+  scale_fill_manual(values = c(
+    "1" = "#FFFF99",
+    "2" = "#FFD700",
+    "3" = "#FFA500",
+    "4" = "#FF4500",
+    "5" = "#FF0000"
+  )) +
+  theme_minimal() +
+  theme(
+    plot.title = element_text(hjust = 0.5, size = 14, face = "bold"),
+    axis.title = element_text(size = 12)
+  )
+```
+
+## Hurricane Locations 3D plotly plot {.smaller}
+
+This geographic distribution of hurricane landfalls show, Hurricanes cluster along the Gulf Coast and Southeast Atlantic mainly concentrated around Florida and Louisiana
+
+```{r plotly-3d, echo=FALSE, warning=FALSE, message=FALSE, fig.width=6, fig.height=3.5}
+# For Latitude: Removing "N" or "S", 
+recent_hurricanes$Lat_numeric <- as.numeric(gsub("N|S", "", recent_hurricanes$Latitude))
+recent_hurricanes$Lat_numeric <- ifelse(grepl("S", recent_hurricanes$Latitude), 
+                                         -recent_hurricanes$Lat_numeric, 
+                                         recent_hurricanes$Lat_numeric)
+
+# For Longitude: Removing "E" or "W
+recent_hurricanes$Long_numeric <- as.numeric(gsub("E|W", "", recent_hurricanes$Longitude))
+recent_hurricanes$Long_numeric <- ifelse(grepl("W", recent_hurricanes$Longitude), 
+                                          -recent_hurricanes$Long_numeric, 
+                                          recent_hurricanes$Long_numeric)
+
+# 3D scatter plot
+plot_ly(
+  data = recent_hurricanes,
+  x = ~Longitude,                      
+  y = ~Latitude,                         
+  z = ~Max.Winds..kt.,                 
+  color = ~Central.Pressure..mb.,       # Color by pressure
+  colors = colorRamp(c("red", "yellow")), # Red = low #pressure (strong), Yellow = high pressure (weak)
+  text = ~paste("Storm:", Storm.Names,
+              "<br>Location: (", Latitude, ", ", Longitude, ")",
+              "<br>Winds:", Max.Winds..kt., "kt",
+              "<br>Pressure:", Central.Pressure..mb., "mb",
+              "<br>Category:", SS..HWS),
+  hoverinfo = "text",
+  type = "scatter3d",                   
+  mode = "markers",
+  marker = list(
+    size = 6,
+    opacity = 0.8,
+    line = list(color = "black", width = 1)  
+  )
+) %>%
+  # labels
+  layout(
+    title = "Hurricane Landfalls: Location and Intensity (2010-2023)",
+    scene = list(                       
+      xaxis = list(title = "Longitude (degrees)"),
+      yaxis = list(title = "Latitude (degrees)"),
+      zaxis = list(title = "Max Wind Speed ")
+    )
+  ) %>%
+  # colorbar label
+  colorbar(title = "Central<br>Pressure<br>(mb)")
+```
+
+## Analysis: Hurricane Trends (2010-2023) {.smaller}
+
+Most hurricanes making U.S. landfall are Category 1 (43.5%), with intensity decreasing in frequency at higher categories. Category 2 storms make up 21.7%, and major hurricanes (Cat 3–5) account for about 35% overall.
+
+
+```{r statistics-analysis, echo=FALSE }
+
+# Calculate key statistics
+hurricane_stats <- recent_hurricanes %>%
+  summarise(
+    `Total Landfalls` = n(),
+    `Average Wind Speed (kt)` = round(mean(Max.Winds..kt., na.rm = TRUE), 1),
+    `Average Pressure (mb)` = round(mean(Central.Pressure..mb., na.rm = TRUE), 1),
+    `Strongest Hurricane` = Storm.Names[which.min(Central.Pressure..mb.)],
+    `Most Common Category` = as.numeric(names(sort(table(SS..HWS), decreasing = TRUE)[1]))
+  )
+
+# Display as table
+kable(hurricane_stats, caption = "Overall Hurricane Statistics")
+
+# Category breakdown
+cat_breakdown <- recent_hurricanes %>%
+  group_by(`Category` = SS..HWS) %>%
+  summarise(
+    `Count` = n(),
+    `Percentage` = paste0(round(n()/nrow(recent_hurricanes)*100, 1), "%"),
+    `Avg Wind Speed (kt)` = round(mean(Max.Winds..kt.), 1),
+    `Avg Pressure (mb)` = round(mean(Central.Pressure..mb.), 1)
+  )
+
+kable(cat_breakdown, caption = "Statistics by Hurricane Category")
+
+```
+
+## Conclusion: 
+
+From 2010 to 2023, 23 hurricanes made landfall in the United States, reflecting a consistent pattern of hurricane events over the past decade. Hurricane Michael (2018) was the strongest, with a central pressure of 919 mb, showing the extreme power of low-pressure systems. Statistical analysis found a strong negative correlation between wind speed and central pressure, meaning that as pressure decreases, storm intensity increases. Category 1 hurricanes were the most frequent, but several major hurricanes (Category 3 and above) also struck the U.S., emphasizing the continued risk of powerful storms in a changing climate.
+
+
+
+
+
+
